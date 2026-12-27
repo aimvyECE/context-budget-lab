@@ -26,6 +26,8 @@ Open `build/demo/context.xml` and `receipt.json`. The XML can be pasted into you
 
 Change a tariff in a *copy* of the example corpus, then run `verify` again: the exit status becomes 2 and the affected passage is marked stale. The report distinguishes a whole-source change from a change to the cited excerpt. It does not silently rewrite your original context or answer.
 
+The CLI reads receipts as UTF-8 (also accepts a UTF-8 BOM), independent of the system locale. Verification exits 0 if every listed excerpt is unchanged (including a valid no-match receipt), 2 if a source or excerpt is changed or unavailable, and 1 for an invalid receipt or input error. It checks the structure of the listed passages, not the authenticity or completeness of an unsigned receipt. If selected text contains a character not representable in XML 1.0, build exits with a diagnostic before writing either output; fix the source explicitly rather than silently stripping evidence.
+
 ## What it implements
 
 - Local `.md` / `.txt` reading, fixed line chunks and deterministic ordering.

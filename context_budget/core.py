@@ -151,13 +151,41 @@ def context_xml(report):
         metadata = {k: p[k] for k in ('id', 'source', 'start', 'end', 'source_sha256', 'excerpt_sha256')}
         parts += ['<passage>', '<metadata>' + escape(json.dumps(metadata, ensure_ascii=False)) + '</metadata>',
                   '<text>' + escape(p['text']) + '</text>', '</passage>']
-    return '\n'.join(parts + ['</retrieved_context>']) + '\n'
+    xml = '\n'.join(parts + ['</retrieved_context>']) + '\n'
+    # Escaping markup alone does not make arbitrary text legal XML 1.0.
+    # Fail instead of dropping characters and invalidating the exact excerpt.
+    illegal = re.search(r'[\x00-\x08\x0b-\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]', xml)
+    if illegal:
+        raise ValueError(f'context contains invalid XML 1.0 character U+{ord(illegal.group()):04X}')
+    return xml
+
+
+def _receipt_passages(report):
+    if not isinstance(report, dict) or not isinstance(report.get('passages'), list):
+        raise ValueError('receipt must contain a passages list')
+    passages = report['passages']
+    for i, p in enumerate(passages, 1):
+        if not isinstance(p, dict):
+            raise ValueError(f'receipt passage {i} must be an object')
+        if any(not isinstance(p.get(key), str) or not p[key]
+               for key in ('id', 'source', 'source_sha256', 'excerpt_sha256', 'text')):
+            raise ValueError(f'receipt passage {i} has missing or invalid string fields')
+        if any(not re.fullmatch(r'[0-9a-f]{64}', p[key])
+               for key in ('source_sha256', 'excerpt_sha256')):
+            raise ValueError(f'receipt passage {i} has invalid SHA256 fields')
+        if (type(p.get('start')) is not int or type(p.get('end')) is not int
+                or not 1 <= p['start'] <= p['end']):
+            raise ValueError(f'receipt passage {i} has an invalid line range')
+    return passages
 
 
 def verify(report, root):
+    passages = _receipt_passages(report)
     root = Path(root).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError('corpus must be a directory')
     results = []
-    for p in report['passages']:
+    for p in passages:
         source = root / p['source']
         try:
             if source.is_symlink() or root not in source.resolve().parents:

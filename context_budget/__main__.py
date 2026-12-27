@@ -23,12 +23,14 @@ try:
         if out == root or root in out.parents:
             raise ValueError('output must be outside source corpus to avoid indexing generated artifacts')
         report = select(index(root, args.chunk_lines), args.query, args.budget, args.method)
+        xml = context_xml(report)
+        receipt = json.dumps(report, indent=2, ensure_ascii=False)+'\n'
         out.mkdir(parents=True, exist_ok=True)
-        (out/'context.xml').write_text(context_xml(report), encoding='utf-8')
-        (out/'receipt.json').write_text(json.dumps(report, indent=2, ensure_ascii=False)+'\n', encoding='utf-8')
+        (out/'context.xml').write_text(xml, encoding='utf-8')
+        (out/'receipt.json').write_text(receipt, encoding='utf-8')
         print(json.dumps({'selected':len(report['passages']), 'excerpt_words':report['used_words'], 'output':str(out)}))
     else:
-        result = verify(json.loads(Path(args.receipt).read_text()), args.corpus)
+        result = verify(json.loads(Path(args.receipt).read_text(encoding='utf-8-sig')), args.corpus)
         print(json.dumps(result, indent=2))
         raise SystemExit(0 if all(x['unchanged'] for x in result) else 2)
 except (OSError, ValueError, KeyError) as exc:
